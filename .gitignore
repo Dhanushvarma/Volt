@@ -16,3 +16,5 @@ outputs/
 **/*.out
 Dockerfile
 wandb/
+third_party/
+.deps/
