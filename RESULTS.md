@@ -53,6 +53,40 @@ Pictures: `outputs/screenshots/lidarnet/cloud_01_room04_{overview,top}.png`.
 - Speed on this room: instance model 1.3 s and 2.9 GB peak GPU memory; semantic model 35 s with 13 views.
 - Not measured: LiDAR-Net uses its own class list, so numbers would need a class mapping.
 
+### All 33 LiDAR-Net "living" rooms, zero-shot, 1 view (2026-12-06)
+
+The same two checkpoints on every room in `~/Downloads/living` (rooms and corridors, 1.5-12 M points each, thinned to
+2 cm: 65-429 k points). There was one test view (as a robot would run it), with the scan's colour and with colour
+zeroed. Pictures:
+- all rooms, colour zeroed: `outputs/screenshots/lidarnet33/sheet_nocolor.png`;
+- three rooms in detail: `outputs/screenshots/lidarnet33/<room>_overview.png`.
+
+| | With colour | Colour zeroed |
+|---|---|---|
+| Confident objects (score >= 0.3), all rooms | 379 | 291 (-23%) |
+| Most common classes | pillow 87, window 47, table 37, chair 29, cabinet 28, door 23, ceiling lamp 20 | pillow 81, window 43, table 29, chair 25, door 24, cabinet 19, ceiling lamp 10 |
+
+| Speed per room on this laptop GPU (1 view, 2 cm, colour zeroed) | Mean | Max |
+|---|---|---|
+| Semantic model | 1.0 s | 3.1 s |
+| Instance model | 0.38 s | 1.13 s |
+| Peak GPU memory (instance model) | | 3.1 GiB |
+
+What the pictures show:
+- **Bedrooms:** each bed is one object and its pillows separate objects, so most of the pillow count is real.
+- **Living and dining rooms:** tables, chairs, sofas and desks separate.
+- **Kitchens:** cabinet and counter blocks, a sink and a kettle.
+- **Bathrooms:** toilet, sink, cabinet.
+- **Corridors:** only doors and windows.
+- **Without colour:** small items drop out first, such as plants, lamps and a bottle. Large furniture stays.
+- **Errors:**
+  - long rail-like structures are called "window";
+  - in sparse scans, cabinets come out as rough blocks;
+  - a sectional sofa is one object.
+
+The LiDAR-Net instance counts include walls, floors and ceilings, which Volt's instance model does not predict, so the
+counts are not comparable.
+
 ## Issues and fixes
 
 | # | Issue | Fix |
@@ -112,4 +146,17 @@ python scripts/export_ply.py scannetpp --scenes cloud_01_room04 --data data/lida
 python scripts/render_compare.py --data data/lidarnet/val/cloud_01_room04 --top \
     --variant "with colour" outputs/ply/lidarnet/color --variant "colour zeroed" outputs/ply/lidarnet/nocolor \
     --out outputs/screenshots/lidarnet/cloud_01_room04.png
+
+# All 33 LiDAR-Net rooms, 1 view (the no-colour copy was made with symlinks and a zero colour array)
+ls ~/Downloads/living/*.ply | xargs -P 4 -I{} python -I scripts/to_scannetpp.py --ply {} --dst data/lidarnet/val --voxel 0.02
+for v in "" _nocolor; do
+  python scripts/run_eval.py --config-file configs/scannetpp/semseg-volt-joint-base-released-1view.py --num-gpus 1 \
+      --options save_path=exp/lidarnet33/semseg$v weight=weights/scannetpp_joint_base_semseg/model_best.pth \
+      enable_wandb=False data.test.data_root=data/lidarnet$v
+  python scripts/infer_scannetpp_insseg.py --config-file weights/scannetpp_volt_base_insseg/config.py --num-gpus 1 \
+      --options save_path=exp/lidarnet33/insseg$v weight=weights/scannetpp_volt_base_insseg/model_best.pth \
+      enable_wandb=False data.test.data_root=data/lidarnet$v
+done
+python scripts/render_sheet.py --ply outputs/ply/lidarnet33/nocolor --title "colour zeroed (LiDAR-like)" \
+    --out outputs/screenshots/lidarnet33/sheet_nocolor.png
 ```
