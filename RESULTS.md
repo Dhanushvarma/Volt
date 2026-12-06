@@ -87,6 +87,22 @@ What the pictures show:
 The LiDAR-Net instance counts include walls, floors and ceilings, which Volt's instance model does not predict, so the
 counts are not comparable.
 
+### Latency at Livox Mid-360-sized inputs (2026-12-06)
+
+These are random subsets of 3 LiDAR-Net rooms (2 cm, colour zeroed) at the Mid-360's point budget: 200,000 points/s,
+so 20 k points is one 0.1 s frame. Normals and superpoints are recomputed per subset. The table gives the median of
+the 3 rooms, on this laptop GPU (throttled), with 1 view (`scripts/make_subsets.py`).
+
+| Points | CPU prep (normals, superpoints) | Semantic model | Instance model | Peak GPU memory |
+|---|---|---|---|---|
+| 20 k | 0.15 s | 0.66 s | 0.47 s | 1.6 GiB |
+| 50 k | 0.39 s | 0.95 s | 0.56 s | 2.0 GiB |
+| 100 k | 0.82 s | 1.10 s | 0.62 s | 2.3 GiB |
+| 200 k | 1.72 s | 1.55 s | 0.68 s | 2.5 GiB |
+
+These numbers are timings only. A random subset of a whole-room map keeps all-round coverage, which a single sensor
+frame does not have, so they say nothing about accuracy on real frames.
+
 ## Issues and fixes
 
 | # | Issue | Fix |
