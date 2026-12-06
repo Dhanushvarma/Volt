@@ -42,23 +42,35 @@ def main():
     out_dir = os.path.join(cfg.save_path, "result")
     os.makedirs(out_dir, exist_ok=True)
 
-    stats = {}
+    stats_path = os.path.join(cfg.save_path, "insseg_stats.json")
+    stats = json.load(open(stats_path)) if os.path.exists(stats_path) else {}
+    ds = tester.test_loader.dataset
+    names = [ds.get_data_name(i) for i in range(len(ds))]
+    ds.data_list = [p for p, n in zip(ds.data_list, names) if not os.path.exists(os.path.join(out_dir, f"{n}_insseg.npz"))]
     for data_dict in tester.test_loader:
         name = data_dict.pop("name")
         for k, v in data_dict.items():
             if isinstance(v, torch.Tensor):
                 data_dict[k] = v.cuda(non_blocking=True)
+        torch.cuda.empty_cache()  # the previous scene's cached blocks would count against the cap
         torch.cuda.reset_peak_memory_stats()
         torch.cuda.synchronize()
         t0 = time.time()
-        with torch.no_grad():
-            out = tester.model(data_dict)
-        torch.cuda.synchronize()
+        try:
+            with torch.no_grad():
+                out = tester.model(data_dict)
+            torch.cuda.synchronize()
+        except torch.OutOfMemoryError:
+            print(name, f"skipped: out of GPU memory (cap {cap} GiB); a rerun retries it", flush=True)
+            del data_dict
+            torch.cuda.empty_cache()
+            continue
         dt = time.time() - t0
         masks = to_numpy(out["pred_masks"]).astype(bool)  # (instances, input points)
         scores = to_numpy(out["pred_scores"]).astype(np.float32)
         classes = to_numpy(out["pred_classes"]).astype(np.int32)
         assert masks.shape[1] == data_dict["origin_coord"].shape[0], (masks.shape, data_dict["origin_coord"].shape)
+        del out, data_dict
         np.savez_compressed(
             os.path.join(out_dir, f"{name}_insseg.npz"),
             masks=np.packbits(masks, axis=1),
@@ -75,8 +87,8 @@ def main():
             instances_score_ge_0_5=int((scores >= 0.5).sum()),
         )
         print(name, stats[name], flush=True)
-    with open(os.path.join(cfg.save_path, "insseg_stats.json"), "w") as f:
-        json.dump(stats, f, indent=1)
+        with open(stats_path, "w") as f:  # after each scene, so a rerun keeps earlier scenes' stats
+            json.dump(stats, f, indent=1)
 
 
 if __name__ == "__main__":
