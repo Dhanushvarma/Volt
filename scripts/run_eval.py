@@ -17,6 +17,7 @@ Safeguards (added 2026-12-06 after an NVIDIA driver fault hung a run that held 1
   PARTIAL_METRICS (0)   1: compute metrics over the saved scenes even if some are missing (logged as PARTIAL)
   STALL_MIN (20)        stop the run if test.log has not changed for this many minutes (a hang)
   MIN_AVAIL_GIB (16)    stop the run if the machine's available RAM falls below this
+  METRICS_SCENES        comma-separated scene names: run and score only these (to compare variants on one set)
 """
 
 import json
@@ -204,6 +205,11 @@ class ResumableSceneFun3DTester(SceneFun3DTester):
         make_dirs(mask_dir)
         ds = self.test_loader.dataset
         all_names = [ds.get_data_name(i) for i in range(len(ds))]
+        only = os.environ.get("METRICS_SCENES")  # comma-separated: restrict the run and its metrics to these scenes
+        if only:
+            keep = set(only.split(","))
+            ds.data_list = [p for p, n in zip(ds.data_list, all_names) if n in keep]
+            all_names = [n for n in all_names if n in keep]
         done = {p.stem for p in scene_dir.glob("*.npz")}
         ds.data_list = [p for p, n in zip(ds.data_list, all_names) if n not in done]
         logger.info(f">>>>>>>>>>>>>>>> Start Evaluation: {len(done)} scenes saved before, {len(ds)} to run")
@@ -300,7 +306,7 @@ class ResumableSceneFun3DTester(SceneFun3DTester):
             )
             del fragment_list, pred_probs, pred_votes
 
-        names = sorted(p.stem for p in scene_dir.glob("*.npz"))
+        names = sorted(p.stem for p in scene_dir.glob("*.npz") if p.stem in set(all_names))
         missing = sorted(set(all_names) - set(names))
         if missing:
             logger.info(f"{len(names)}/{len(all_names)} scenes saved; missing: {' '.join(missing)}")
