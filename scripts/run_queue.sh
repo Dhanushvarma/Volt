@@ -32,11 +32,15 @@ for v in "" _nocolor _sub25 _nocolor_sub25; do
         data.test.data_root=data/scenefun3d$v
 done
 
-# Step 7: ScanNet++ checkpoints on the 4 chosen scenes
-run $PY scripts/run_eval.py --config-file weights/scannetpp_joint_base_semseg/config.py --num-gpus 1 \
-    --options save_path=exp/sf3d_scannetpp/semseg weight=weights/scannetpp_joint_base_semseg/model_best.pth \
-    enable_wandb=False data.test.data_root=data/sf3d_as_scannetpp
-run $PY scripts/infer_scannetpp_insseg.py --config-file weights/scannetpp_volt_base_insseg/config.py --num-gpus 1 \
-    --options save_path=exp/sf3d_scannetpp/insseg weight=weights/scannetpp_volt_base_insseg/model_best.pth \
-    enable_wandb=False data.test.data_root=data/sf3d_as_scannetpp
+# Step 7: ScanNet++ checkpoints on the 4 chosen scenes, with colour and colour zeroed, 1 view as on a robot
+for v in "" _nocolor; do
+    run $PY scripts/run_eval.py --config-file configs/scannetpp/semseg-volt-joint-base-released-1view.py \
+        --num-gpus 1 --options save_path=exp/sf3d_scannetpp/semseg$v \
+        weight=weights/scannetpp_joint_base_semseg/model_best.pth enable_wandb=False \
+        data.test.data_root=data/sf3d_as_scannetpp$v
+    run $PY scripts/infer_scannetpp_insseg.py --config-file weights/scannetpp_volt_base_insseg/config.py \
+        --num-gpus 1 --options save_path=exp/sf3d_scannetpp/insseg$v \
+        weight=weights/scannetpp_volt_base_insseg/model_best.pth enable_wandb=False \
+        data.test.data_root=data/sf3d_as_scannetpp$v
+done
 echo "=== $(date '+%F %T') queue done"

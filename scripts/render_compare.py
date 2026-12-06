@@ -28,6 +28,7 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--zcut", type=float, default=1.6)
     p.add_argument("--top", action="store_true", help="also a row of top views")
+    p.add_argument("--no-gt", action="store_true", help="leave out gt_ins (e.g. SceneFun3D's labels are not objects)")
     a = p.parse_args()
 
     d = Path(a.data)
@@ -48,7 +49,7 @@ def main():
 
     # one row per variant: [a reference panel, Volt classes, Volt instances]; references: input scan, ground truth
     refs = [("input scan" + ("" if rgb.any() else " (no colour)"), rgb, None)]
-    if (d / "gt_ins.npy").exists():
+    if (d / "gt_ins.npy").exists() and not a.no_gt:
         refs.append(("ground-truth instances (dataset labels)", instance_colors(np.load(d / "gt_ins.npy")), None))
     rows, counts = [], np.zeros(len(names), dtype=np.int64)
     for k, (title, ply_dir) in enumerate(a.variant):
