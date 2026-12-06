@@ -1,6 +1,6 @@
 # Volt on SceneFun3D val: evaluation results
 
-This is an evaluation of the released Volt checkpoints (ECCV 2026) on Dhanush's desktop, from 2026-12-05 to 2026-12-07.
+This is an evaluation of the released Volt checkpoints (ECCV 2026) on Dhanush's desktop, from 2026-12-05 to 2026-12-06.
 It is evaluation only.
 - Data: SceneFun3D val. ScanNet++ is pending access approval. A zero-shot test on LiDAR-Net rooms was added at
   Dhanush's request.
