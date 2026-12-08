@@ -3,7 +3,7 @@
 This is an evaluation of the released Volt checkpoints (ECCV 2026) on Dhanush's desktop, from 2026-12-05 to 2026-12-06.
 It is evaluation only.
 - Data: SceneFun3D val. ScanNet++ is pending access approval. A zero-shot test on LiDAR-Net rooms was added at
-  Dhanush's request.
+  Dhanush's request, and on 2026-12-08 a test on real Livox Mid-360 data (TIERS `IndoorOffice2`, data CC BY 4.0).
 - Code: work branch `scenefun3d-eval` of the fork `Dhanushvarma/Volt`, from upstream `8dcd608`.
 - Licence: SceneFun3D is for non-commercial research use only. No data, PLYs or screenshots are in this repo; they
   are in `outputs/`, which git ignores.
@@ -110,10 +110,18 @@ view. Pictures:
 - three rooms in detail: `<room>_overview.png`;
 - the first room, with 13 views: `outputs/screenshots/lidarnet/`.
 
-| | With colour | Colour zeroed |
-|---|---|---|
-| Confident objects (score >= 0.3), all rooms | 379 | 291 (−23%) |
-| Most common classes | pillow 87, window 47, table 37, chair 29, cabinet 28, door 23 | pillow 81, window 43, table 29, chair 25, door 24, cabinet 19 |
+| | With colour | Colour zeroed (channels 0, black) | Colour channels 128 (grey), added 2026-12-08 |
+|---|---|---|---|
+| Confident objects (score >= 0.3), all rooms | 379 | 291 (−23%) | 331 (−13%) |
+| The same with duplicates merged | 369 | 281 (−24%) | 326 (−12%) |
+| Most common classes | pillow 87, window 47, table 37, chair 29, cabinet 28, door 23 | pillow 81, window 43, table 29, chair 25, door 24, cabinet 19 | pillow 88, table 36, window 31, chair 28, cabinet 26, door 23 |
+
+Two corrections from 2026-12-08:
+- **Duplicates.** The instance model scores every pair of mask and class, so one mask can come back under two class
+  names (for example "office chair" and "chair"). Merging masks that overlap by IoU >= 0.5 removes 5-10 objects per
+  run. `scripts/object_pose.py` does this (`merge_duplicates`).
+- **Grey works better than black.** With 128 in the colour channels the loss from missing colour halves. The instance
+  model was never trained on black objects. Data: `scripts/recolor_scenes.py`.
 
 | Speed per room (1 view, 2 cm, colour zeroed) | Mean | Max |
 |---|---|---|
@@ -149,6 +157,49 @@ subset. The table shows the median of the 3 rooms.
 
 These numbers are timings only. A random subset of a whole-room map keeps all-round coverage, which a single sensor
 frame does not have.
+
+## Zero-shot on real Livox Mid-360 data (TIERS `IndoorOffice2`, 2026-12-08)
+
+The data is one sequence of the TIERS multi-modal LiDAR dataset (`TIERS/multi_modal_lidar_dataset`, data CC BY 4.0):
+a Livox Mid-360 on top of a sensor tower on a quadruped, upright, 1.31 m above the floor, walking 37.5 m through a
+hall of about 26 x 11 m in 96 s. The bag is read with `rosbags` and registered with KISS-ICP, so no ROS is needed.
+There are no object labels; the results are counts and pictures in `outputs/screenshots/tiers/`.
+
+| Step | Result |
+|---|---|
+| Registration (KISS-ICP 1.3.0, LiDAR only, with motion compensation) | 957 scans in 123 s. Against motion capture, after a rigid alignment: 5.5 cm RMS, 4.5 cm mean |
+| Vertical field of view, measured | −7.3° to +53.0°; 18% of the returns are below the horizon |
+| Floor | 0.33% of all points; 8.2 m² seen in a hall of about 290 m² |
+| A horizontal surface at height h is seen only beyond (1.31 m − h) / tan 7.3° | floor 10.2 m, chair seat (0.45 m) 6.7 m, table top (0.75 m) 4.4 m |
+
+Three areas of the hall (`se`, `sw`, `nw`; 32-64 m² each) went to the ScanNet++ checkpoints at 2 cm, with four time
+spans each. Objects with score >= 0.3, summed over the three areas, duplicates merged:
+
+| Input | Points per area | Colour channels 0 | Colour channels 128 |
+|---|---|---|---|
+| Full map (957 scans) | 337-353 k | 17 (3 tables, 6 chairs) | 27 (4 tables, 17 chairs) |
+| 10 s | 116-143 k | 5 | 11 |
+| 1 s | 19-34 k | 2 | 2 |
+| One scan | 2.0-4.2 k | 0 | 0 |
+
+| Value in the colour channels, full map | 0 | 64 | 128 | 192 | 255 |
+|---|---|---|---|---|---|
+| Objects | 17 | 29 | 27 | 23 | 18 |
+| Chairs | 6 | 18 | 17 | 15 | 8 |
+| Tables | 3 | 3 | 4 | 4 | 5 |
+
+What the pictures show (`hall.png`, `area_<name>.png`, `spans_<name>.png`):
+- By eye the three areas hold roughly 30 chairs and roughly a dozen tables and desks. With grey, Volt marks 17 chairs
+  and 4 desks. The round tables, seen only as rims, are missed.
+- Black finds three monitors and one round table that grey misses. Grey finds 17 chairs against 6.
+- The semantic model gets the walls right and labels the desk row with its monitors in `nw` well. Table rims in `se`
+  come out as sofa, table and trash can.
+- A synthetic flat floor at z = 0 did not help: 9 objects from the full map against 17 (colour channels 0).
+- Tables appear as rims and legs and chairs as backrests, because the sensor looks down by 7° at most. 8 of the 13
+  chair boxes in `se` are thinner than 0.25 m.
+
+Speed per full-map area: 1.0 s for the normals and 2.9 s for the superpoints on the CPU, 0.75-1.2 s for the instance
+model, 2.7 GiB of GPU memory.
 
 ## Issues and fixes
 
@@ -236,6 +287,35 @@ python scripts/render_sheet.py --ply outputs/ply/lidarnet33/nocolor --title "col
 # Latency at Mid-360-sized inputs
 python scripts/make_subsets.py --src data/lidarnet/val --dst data/latency/val \
     --scenes cloud_01_room04 cloud_04_room03 cloud_01_room08 --counts 20000 50000 100000 200000
+
+# Real Mid-360 data (TIERS IndoorOffice2). The bag is untrusted download data: read it with python -I
+uv run --no-project --python 3.12 --with rosbags --with kiss-icp --with numpy --with scipy python -I \
+    scripts/tiers_register.py ~/Downloads/IndoorOffice2_dataset.bag data/tiers/IndoorOffice2
+python scripts/tiers_make_scenes.py level data/tiers/IndoorOffice2 --yaw-deg -10.6 --floor-range -1.45 -1.15
+python scripts/tiers_make_scenes.py scenes data/tiers/IndoorOffice2 --dst data/tiers_scenes/val \
+    --crop se:15.5:22.8:-7.2:0.2 sw:-2.9:7.2:-7.3:-1.0 nw:-2.9:7.2:1.2:4.4 --variants map 10s 1s scan
+python scripts/recolor_scenes.py --src data/tiers_scenes/val --dst data/tiers_color/val --values 64 128 192 255 \
+    --scenes se_map sw_map nw_map
+python scripts/recolor_scenes.py --src data/tiers_scenes/val --dst data/tiers_color/val --values 128 \
+    --scenes se_10s sw_10s nw_10s se_1s sw_1s nw_1s se_scan sw_scan nw_scan
+for d in tiers_scenes:tiers tiers_color:tiers_color; do
+  python scripts/infer_scannetpp_insseg.py --config-file weights/scannetpp_volt_base_insseg/config.py --num-gpus 1 \
+      --options save_path=exp/${d#*:}/insseg weight=weights/scannetpp_volt_base_insseg/model_best.pth \
+      enable_wandb=False data.test.data_root=data/${d%%:*}
+  python scripts/run_eval.py --config-file configs/scannetpp/semseg-volt-joint-base-released-1view.py --num-gpus 1 \
+      --options save_path=exp/${d#*:}/semseg weight=weights/scannetpp_joint_base_semseg/model_best.pth \
+      enable_wandb=False data.test.data_root=data/${d%%:*}
+done
+python scripts/tiers_render.py hall --data data/tiers/IndoorOffice2 --fill 128 --out outputs/screenshots/tiers/hall.png
+python scripts/tiers_render.py area --area se --view -0.75 0.25 0.7 --out outputs/screenshots/tiers/area_se.png
+python scripts/tiers_render.py spans --area se --view -0.75 0.25 0.7 --out outputs/screenshots/tiers/spans_se.png
+python scripts/object_pose.py --inst exp/tiers_color/insseg/result --data data/tiers_color/val --room nw_map_c128
+
+# LiDAR-Net rooms with grey in the colour channels
+python scripts/recolor_scenes.py --src data/lidarnet_nocolor/val --dst data/lidarnet_grey/val --values 128 --plain-names
+python scripts/infer_scannetpp_insseg.py --config-file weights/scannetpp_volt_base_insseg/config.py --num-gpus 1 \
+    --options save_path=exp/lidarnet33/insseg_grey weight=weights/scannetpp_volt_base_insseg/model_best.pth \
+    enable_wandb=False data.test.data_root=data/lidarnet_grey
 ```
 
 ## Files
@@ -243,6 +323,8 @@ python scripts/make_subsets.py --src data/lidarnet/val --dst data/latency/val \
 | Path | What |
 |---|---|
 | `scripts/` | Download, evaluation wrapper and queue, LiDAR-proxy data, ScanNet++-format conversion, instance inference, PLY export, pictures, latency subsets |
+| `scripts/tiers_register.py`, `tiers_make_scenes.py`, `tiers_render.py`, `recolor_scenes.py` | The Mid-360 test: bag reading and KISS-ICP registration, levelling and Volt inputs, pictures, constant-colour copies |
+| `scripts/object_pose.py` | Upright boxes from the instance masks, with duplicates merged |
 | `configs/scenefun3d/semseg-volt-base-1view.py`, `configs/scannetpp/semseg-volt-joint-base-released-1view.py` | One-view versions of the released test configs |
 | `exp/` (git-ignored) | Test logs, per-scene predictions, `eval_stats.json`, `gpu_samples.csv` |
 | `outputs/ply/`, `outputs/screenshots/` (git-ignored) | Coloured PLYs (with integer `label` and `instance` fields) and pictures |
